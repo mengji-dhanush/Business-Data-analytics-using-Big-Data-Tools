@@ -1,0 +1,606 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fake Review &amp; Sentiment Detection — Kafka Pipeline</title>
+    <meta name="description" content="Real-time fake review detection and sentiment analysis powered by Apache Kafka and Spark ML" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <style>
+      :root {
+        --bg: #0b0f1a;
+        --surface: #111827;
+        --surface-2: #1a2235;
+        --border: #1e293b;
+        --text: #e2e8f0;
+        --text-muted: #94a3b8;
+        --accent: #6366f1;
+        --accent-glow: rgba(99, 102, 241, 0.25);
+        --green: #10b981;
+        --green-bg: rgba(16, 185, 129, 0.12);
+        --red: #ef4444;
+        --red-bg: rgba(239, 68, 68, 0.12);
+        --blue: #3b82f6;
+        --blue-bg: rgba(59, 130, 246, 0.12);
+        --orange: #f59e0b;
+        --orange-bg: rgba(245, 158, 11, 0.12);
+        --radius: 12px;
+      }
+
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+
+      body {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        line-height: 1.6;
+      }
+
+      /* ─── Animated Background ─── */
+      body::before {
+        content: '';
+        position: fixed;
+        top: -50%; left: -50%;
+        width: 200%; height: 200%;
+        background: radial-gradient(circle at 30% 20%, rgba(99,102,241,0.06) 0%, transparent 50%),
+                    radial-gradient(circle at 70% 80%, rgba(16,185,129,0.04) 0%, transparent 50%);
+        animation: bgFloat 20s ease-in-out infinite;
+        z-index: -1;
+      }
+
+      @keyframes bgFloat {
+        0%, 100% { transform: translate(0, 0); }
+        50% { transform: translate(-2%, 2%); }
+      }
+
+      .container {
+        max-width: 880px;
+        margin: 0 auto;
+        padding: 2rem 1.5rem 4rem;
+      }
+
+      /* ─── Header ─── */
+      .header {
+        text-align: center;
+        margin-bottom: 2.5rem;
+      }
+
+      .header h1 {
+        font-size: 2rem;
+        font-weight: 800;
+        background: linear-gradient(135deg, #818cf8, #6366f1, #4f46e5);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin-bottom: 0.5rem;
+      }
+
+      .header p {
+        color: var(--text-muted);
+        font-size: 0.95rem;
+      }
+
+      /* ─── Kafka Pipeline Indicator ─── */
+      .pipeline {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0;
+        margin-bottom: 2rem;
+        flex-wrap: wrap;
+      }
+
+      .pipeline-node {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.45rem 0.9rem;
+        border-radius: 20px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        transition: all 0.3s ease;
+      }
+
+      .pipeline-node.active {
+        border-color: var(--accent);
+        box-shadow: 0 0 12px var(--accent-glow);
+      }
+
+      .pipeline-arrow {
+        color: var(--text-muted);
+        font-size: 0.85rem;
+        margin: 0 0.25rem;
+        opacity: 0.5;
+      }
+
+      .pipeline-dot {
+        width: 7px; height: 7px;
+        border-radius: 50%;
+        background: var(--text-muted);
+        flex-shrink: 0;
+      }
+
+      .pipeline-node.active .pipeline-dot { background: var(--green); }
+
+      /* ─── Card ─── */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 1.75rem;
+        margin-bottom: 1.5rem;
+        transition: border-color 0.3s;
+      }
+
+      .card:hover { border-color: rgba(99,102,241,0.3); }
+
+      .card-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        color: var(--text-muted);
+        margin-bottom: 1rem;
+      }
+
+      /* ─── Form ─── */
+      textarea {
+        width: 100%;
+        height: 130px;
+        padding: 12px 16px;
+        font-size: 0.95rem;
+        font-family: inherit;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        resize: vertical;
+        transition: border-color 0.3s, box-shadow 0.3s;
+      }
+
+      textarea:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-glow);
+      }
+
+      textarea::placeholder { color: var(--text-muted); }
+
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .input-group {
+        position: relative;
+      }
+
+      .input-group input {
+        width: 100%;
+        padding: 10px 12px;
+        font-size: 0.85rem;
+        font-family: inherit;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+        color: var(--text);
+        transition: border-color 0.3s, box-shadow 0.3s;
+      }
+
+      .input-group input:focus {
+        outline: none;
+        border-color: var(--accent);
+        box-shadow: 0 0 0 3px var(--accent-glow);
+      }
+
+      .input-group input::placeholder { color: #4b5563; }
+
+      /* ─── Submit Button ─── */
+      .btn-submit {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        width: 100%;
+        margin-top: 1.25rem;
+        padding: 14px 24px;
+        font-size: 0.95rem;
+        font-weight: 700;
+        font-family: inherit;
+        color: white;
+        background: linear-gradient(135deg, #6366f1, #4f46e5);
+        border: none;
+        border-radius: 10px;
+        cursor: pointer;
+        transition: all 0.3s ease;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .btn-submit::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background: linear-gradient(135deg, transparent, rgba(255,255,255,0.1));
+        opacity: 0;
+        transition: opacity 0.3s;
+      }
+
+      .btn-submit:hover::before { opacity: 1; }
+      .btn-submit:hover { transform: translateY(-1px); box-shadow: 0 8px 30px rgba(99,102,241,0.3); }
+      .btn-submit:active { transform: translateY(0); }
+
+      /* ─── Loading State ─── */
+      .btn-submit.loading {
+        pointer-events: none;
+        opacity: 0.85;
+      }
+
+      .spinner {
+        display: none;
+        width: 18px; height: 18px;
+        border: 2px solid rgba(255,255,255,0.3);
+        border-top-color: white;
+        border-radius: 50%;
+        animation: spin 0.6s linear infinite;
+      }
+
+      .btn-submit.loading .spinner { display: block; }
+      .btn-submit.loading .btn-text { display: none; }
+      .btn-submit.loading .btn-loading-text { display: inline; }
+      .btn-loading-text { display: none; }
+
+      @keyframes spin { to { transform: rotate(360deg); } }
+
+      /* ─── Results ─── */
+      .results-card {
+        border-color: rgba(99,102,241,0.3);
+        animation: fadeSlideIn 0.5s ease-out;
+      }
+
+      @keyframes fadeSlideIn {
+        from { opacity: 0; transform: translateY(12px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+
+      .result-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-bottom: 1rem;
+      }
+
+      .result-item {
+        padding: 1rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface-2);
+      }
+
+      .result-label {
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.8px;
+        color: var(--text-muted);
+        margin-bottom: 0.35rem;
+      }
+
+      .result-value {
+        font-size: 1.15rem;
+        font-weight: 700;
+      }
+
+      .result-value.genuine { color: var(--green); }
+      .result-value.fake { color: var(--red); }
+      .result-value.positive { color: var(--green); }
+      .result-value.negative { color: var(--red); }
+      .result-value.error { color: var(--orange); }
+
+      .result-review {
+        padding: 1rem;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        font-size: 0.9rem;
+        color: var(--text-muted);
+        line-height: 1.7;
+      }
+
+      .result-review strong {
+        color: var(--text);
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      /* ─── Kafka Badge ─── */
+      .kafka-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.3rem 0.7rem;
+        border-radius: 20px;
+        font-size: 0.65rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+        background: var(--accent-glow);
+        color: #a5b4fc;
+        border: 1px solid rgba(99,102,241,0.3);
+        margin-bottom: 1rem;
+      }
+
+      .kafka-badge-dot {
+        width: 5px; height: 5px;
+        border-radius: 50%;
+        background: var(--green);
+        animation: pulse 2s ease-in-out infinite;
+      }
+
+      @keyframes pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.4; }
+      }
+
+      /* ─── Error ─── */
+      .error-card {
+        background: var(--red-bg);
+        border-color: rgba(239,68,68,0.3);
+      }
+
+      .error-card .card-title { color: var(--red); }
+
+      .error-text {
+        color: #fca5a5;
+        font-size: 0.9rem;
+      }
+
+      /* ─── Collapsible Section ─── */
+      .collapsible-trigger {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        cursor: pointer;
+        user-select: none;
+        padding: 0;
+        background: none;
+        border: none;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+        width: 100%;
+        margin-bottom: 0.75rem;
+      }
+
+      .collapsible-trigger:hover { color: var(--text); }
+
+      .collapsible-arrow {
+        transition: transform 0.3s;
+        font-size: 0.7rem;
+      }
+
+      .collapsible-content {
+        max-height: 0;
+        overflow: hidden;
+        transition: max-height 0.4s ease;
+      }
+
+      .collapsible-content.open {
+        max-height: 600px;
+      }
+
+      /* ─── Footer ─── */
+      .footer {
+        text-align: center;
+        margin-top: 2rem;
+        color: var(--text-muted);
+        font-size: 0.75rem;
+        opacity: 0.6;
+      }
+
+      /* ─── Responsive ─── */
+      @media (max-width: 600px) {
+        .grid, .result-grid { grid-template-columns: 1fr; }
+        .pipeline { gap: 0.25rem; }
+        .header h1 { font-size: 1.5rem; }
+      }
+    </style>
+  </head>
+
+  <body>
+    <div class="container">
+
+      <!-- Header -->
+      <div class="header">
+        <h1>🔍 Review Intelligence</h1>
+        <p>Real-time fake review detection &amp; sentiment analysis via Apache Kafka + Spark ML</p>
+      </div>
+
+      <!-- Pipeline Indicator -->
+      <div class="pipeline" id="pipeline">
+        <div class="pipeline-node active" id="pipe-ui">
+          <span class="pipeline-dot"></span>
+          Web UI
+        </div>
+        <span class="pipeline-arrow">→</span>
+        <div class="pipeline-node" id="pipe-kafka1">
+          <span class="pipeline-dot"></span>
+          Kafka
+        </div>
+        <span class="pipeline-arrow">→</span>
+        <div class="pipeline-node" id="pipe-spark">
+          <span class="pipeline-dot"></span>
+          Spark ML
+        </div>
+        <span class="pipeline-arrow">→</span>
+        <div class="pipeline-node" id="pipe-kafka2">
+          <span class="pipeline-dot"></span>
+          Kafka
+        </div>
+        <span class="pipeline-arrow">→</span>
+        <div class="pipeline-node" id="pipe-result">
+          <span class="pipeline-dot"></span>
+          Result
+        </div>
+      </div>
+
+      <!-- Form -->
+      <form method="post" action="/predict" id="reviewForm">
+        <div class="card">
+          <div class="card-title">📝 Review Text</div>
+          <textarea
+            id="reviewContent"
+            name="reviewContent"
+            placeholder="Enter review text here... e.g. 'The food was amazing and the staff was incredibly friendly!'"
+          ></textarea>
+        </div>
+
+        <div class="card">
+          <button type="button" class="collapsible-trigger" onclick="toggleCollapsible(this)">
+            📊 Reviewer Behaviour Features (Optional)
+            <span class="collapsible-arrow">▼</span>
+          </button>
+
+          <div class="collapsible-content" id="featuresSection">
+            <div class="grid">
+              <div class="input-group">
+                <input name="rating" type="number" step="0.1" placeholder="Rating (1-5)" />
+              </div>
+              <div class="input-group">
+                <input name="reviewUsefulCount" type="number" placeholder="Review Useful Count" />
+              </div>
+              <div class="input-group">
+                <input name="friendCount" type="number" placeholder="Friend Count" />
+              </div>
+              <div class="input-group">
+                <input name="reviewCount" type="number" placeholder="Review Count" />
+              </div>
+              <div class="input-group">
+                <input name="firstCount" type="number" placeholder="First Review Count" />
+              </div>
+              <div class="input-group">
+                <input name="usefulCount" type="number" placeholder="Useful Count" />
+              </div>
+              <div class="input-group">
+                <input name="coolCount" type="number" placeholder="Cool Count" />
+              </div>
+              <div class="input-group">
+                <input name="funnyCount" type="number" placeholder="Funny Count" />
+              </div>
+              <div class="input-group">
+                <input name="complimentCount" type="number" placeholder="Compliment Count" />
+              </div>
+              <div class="input-group">
+                <input name="tipCount" type="number" placeholder="Tip Count" />
+              </div>
+              <div class="input-group">
+                <input name="fanCount" type="number" placeholder="Fan Count" />
+              </div>
+              <div class="input-group">
+                <input name="restaurantRating" type="number" step="0.1" placeholder="Restaurant Rating" />
+              </div>
+              <div class="input-group">
+                <input name="ReviewLength" type="number" placeholder="Review Length (auto)" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-submit" id="submitBtn">
+          <span class="spinner"></span>
+          <span class="btn-text">⚡ Analyze via Kafka Pipeline</span>
+          <span class="btn-loading-text">Processing through Kafka → Spark ML...</span>
+        </button>
+      </form>
+
+      <!-- Error -->
+      {% if error %}
+      <div class="card error-card results-card">
+        <div class="card-title">⚠️ Error</div>
+        <p class="error-text">{{ error }}</p>
+      </div>
+      {% endif %}
+
+      <!-- Results -->
+      {% if result %}
+      <div class="card results-card" style="margin-top: 1.5rem;">
+
+        {% if kafka %}
+        <div class="kafka-badge">
+          <span class="kafka-badge-dot"></span>
+          Processed via Kafka Pipeline
+        </div>
+        {% endif %}
+
+        <div class="card-title">🎯 Analysis Results</div>
+
+        <div class="result-grid">
+          <div class="result-item">
+            <div class="result-label">Fake Review Detection</div>
+            <div class="result-value {{ 'genuine' if result.fake == 'GENUINE' else ('fake' if result.fake == 'FAKE' else 'error') }}">
+              {% if result.fake == 'GENUINE' %}✅{% elif result.fake == 'FAKE' %}🚩{% else %}⚠️{% endif %}
+              {{ result.fake }}
+            </div>
+          </div>
+
+          <div class="result-item">
+            <div class="result-label">Sentiment Analysis</div>
+            <div class="result-value {{ 'positive' if result.sentiment == 'POSITIVE' else ('negative' if result.sentiment == 'NEGATIVE' else 'error') }}">
+              {% if result.sentiment == 'POSITIVE' %}😊{% elif result.sentiment == 'NEGATIVE' %}😞{% else %}⚠️{% endif %}
+              {{ result.sentiment }}
+            </div>
+          </div>
+        </div>
+
+        <div class="result-review">
+          <strong>Input Review</strong><br />
+          {{ result.input }}
+        </div>
+      </div>
+      {% endif %}
+
+      <div class="footer">
+        Powered by Apache Kafka &bull; Apache Spark ML &bull; Flask
+      </div>
+    </div>
+
+    <script>
+      // Collapsible toggle
+      function toggleCollapsible(trigger) {
+        const content = trigger.nextElementSibling;
+        const arrow = trigger.querySelector('.collapsible-arrow');
+        content.classList.toggle('open');
+        arrow.style.transform = content.classList.contains('open') ? 'rotate(180deg)' : 'rotate(0)';
+      }
+
+      // Loading state + pipeline animation
+      document.getElementById('reviewForm').addEventListener('submit', function () {
+        const btn = document.getElementById('submitBtn');
+        btn.classList.add('loading');
+
+        // Animate pipeline nodes
+        const nodes = ['pipe-kafka1', 'pipe-spark', 'pipe-kafka2', 'pipe-result'];
+        nodes.forEach((id, i) => {
+          setTimeout(() => {
+            document.getElementById(id).classList.add('active');
+          }, (i + 1) * 600);
+        });
+      });
+    </script>
+  </body>
+</html>

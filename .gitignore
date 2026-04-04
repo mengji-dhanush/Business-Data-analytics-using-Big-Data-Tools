@@ -1,0 +1,29 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+
+# Environments
+.env
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Unused PySpark ML Models
+fake_review_advanced_model/
+fake_review_lr_model/
+fake_review_nb_model/
+fake_review_rf_model/
+fake_review_svm_model/
+sentiment_model_lr/
+sentiment_model_naive/
+sentiment_model_rf/
+
+# Optional: Uncomment below if you want to ignore the unused test scripts too
+YELP_FAKE_DETECTION/
